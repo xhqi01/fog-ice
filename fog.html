@@ -1,0 +1,1522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fog</title>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_detection@0.4.1646425229/face_detection.js" crossorigin="anonymous"></script>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0e0f; color: #f2eee7;
+    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+
+  /* ---------- start screen ---------- */
+  #start { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 22px; text-align: center; padding: 32px;
+    background: radial-gradient(ellipse at 50% 40%, #2a2c2e 0%, #141516 55%, #0b0c0d 100%); z-index: 10; }
+  #start.hidden { display: none; }
+  #start h1 { margin: 0; font-weight: 200; font-size: clamp(64px, 14vw, 140px); letter-spacing: 0.04em;
+    color: rgba(242,238,231,0.92); filter: blur(0.6px); text-shadow: 0 0 28px rgba(242,238,231,0.35); }
+  #start .sub { margin: -8px 0 6px; font-size: 15px; color: rgba(242,238,231,0.6); letter-spacing: 0.02em; }
+  #startBtn { appearance: none; border: 1px solid rgba(255,255,255,0.45); background: rgba(255,255,255,0.12);
+    color: #fff; font: inherit; font-size: 16px; padding: 13px 34px; border-radius: 999px; cursor: pointer;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: background .2s, transform .2s; }
+  #startBtn:hover:not(:disabled) { background: rgba(255,255,255,0.22); transform: translateY(-1px); }
+  #startBtn:disabled { opacity: 0.6; cursor: default; }
+  #start .privacy { font-size: 13px; color: rgba(242,238,231,0.55); max-width: 420px; line-height: 1.5; }
+  #startMsg { font-size: 14px; color: #ffb4a8; max-width: 460px; line-height: 1.5; min-height: 1em; }
+  #startMsg code { background: rgba(255,255,255,0.08); padding: 1px 6px; border-radius: 4px; color: #f2eee7; }
+
+  /* ---------- mirror ---------- */
+  #app { position: fixed; inset: 0; }
+  #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+  #star { position: absolute; left: 0; top: 0; width: 18px; height: 18px; margin: -9px 0 0 -9px; pointer-events: none;
+    opacity: 0; transition: opacity .25s; will-change: transform; }
+  #star.on { opacity: 0.75; }
+  #star.down { opacity: 1; }
+  #star::before, #star::after { content: ""; position: absolute; left: 50%; top: 50%; background: #fff;
+    border-radius: 2px; box-shadow: 0 0 8px 2px rgba(255,255,255,0.9), 0 0 22px 6px rgba(255,250,235,0.45); }
+  #star::before { width: 2px; height: 18px; transform: translate(-50%,-50%); }
+  #star::after  { width: 18px; height: 2px; transform: translate(-50%,-50%); }
+  #star.down::before, #star.down::after { box-shadow: 0 0 10px 3px #fff, 0 0 30px 10px rgba(255,250,235,0.6); }
+
+  #hint { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); font-size: 12.5px; letter-spacing: 0.03em;
+    color: rgba(255,255,255,0.78); background: rgba(20,20,20,0.22); border: 1px solid rgba(255,255,255,0.18);
+    padding: 7px 16px; border-radius: 999px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    white-space: nowrap; transition: opacity 1.2s; pointer-events: none; }
+  #hint.faded { opacity: 0.28; }
+  #hint kbd { font: inherit; padding: 0 5px; border: 1px solid rgba(255,255,255,0.35); border-radius: 4px; }
+
+  /* brush slider: bottom-left frosted pill */
+  #brushPill { position: absolute; left: 20px; bottom: 20px; display: flex; align-items: center; gap: 12px;
+    padding: 9px 18px 9px 16px; border-radius: 999px; background: rgba(255,255,255,0.14);
+    border: 1px solid rgba(255,255,255,0.32); backdrop-filter: blur(14px) saturate(1.2);
+    -webkit-backdrop-filter: blur(14px) saturate(1.2); }
+  #brushPill label { font-size: 13px; letter-spacing: 0.06em; color: rgba(255,255,255,0.9); text-transform: lowercase; }
+  #brush { width: 130px; accent-color: #fff; cursor: pointer; margin: 0; }
+
+  /* shutter */
+  #shutter { position: absolute; right: 20px; bottom: 20px; width: 56px; height: 56px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.85); background: rgba(255,255,255,0.12); cursor: pointer; padding: 0;
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); display: grid; place-items: center; }
+  #shutter::after { content: ""; width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,0.92);
+    transition: transform .12s; }
+  #shutter:active::after { transform: scale(0.86); }
+  #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .35s; }
+  #flash.on { opacity: 0.55; transition: none; }
+
+  #micNote { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); font-size: 12px;
+    color: rgba(255,255,255,0.75); background: rgba(20,20,20,0.3); padding: 6px 14px; border-radius: 999px; display: none; }
+  #micNote.show { display: block; }
+
+  #err { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: #7a1d14; color: #fff; font: 12px/1.4 ui-monospace, Menlo, monospace;
+    padding: 8px 14px; white-space: pre-wrap; display: none; }
+  #err.show { display: block; }
+
+  /* mode switch: top-right frosted pill */
+  #modePill { position: absolute; right: 20px; top: 14px; display: flex; gap: 2px; padding: 4px; border-radius: 999px;
+    background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.32);
+    backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2); }
+  #modePill button { appearance: none; border: 0; background: transparent; color: rgba(255,255,255,0.85); font: inherit;
+    font-size: 13px; letter-spacing: 0.06em; padding: 6px 15px; border-radius: 999px; cursor: pointer; transition: background .2s, color .2s; }
+  #modePill button.on { background: rgba(255,255,255,0.9); color: #17191b; }
+
+  /* debug panel (D) */
+  #debug { position: absolute; left: 20px; top: 66px; display: none; padding: 10px 12px 8px; border-radius: 12px;
+    background: rgba(12,12,12,0.62); border: 1px solid rgba(255,255,255,0.16); backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px); pointer-events: none; }
+  #debug.show { display: block; }
+  #meter { display: block; width: 260px; height: 70px; border-radius: 6px; background: rgba(255,255,255,0.04); }
+  #dbgText { margin: 8px 0 0; font: 11px/1.55 ui-monospace, Menlo, monospace; color: rgba(255,255,255,0.88); white-space: pre; }
+  #dbgLegend { margin-top: 4px; font: 10px ui-monospace, Menlo, monospace; color: rgba(255,255,255,0.55); }
+  #dbgLegend b { font-weight: normal; }
+</style>
+</head>
+<body>
+
+<div id="start">
+  <h1>fog</h1>
+  <p class="sub">a bathroom mirror, steamed up — or frozen over</p>
+  <button id="startBtn">step up to the mirror</button>
+  <p class="privacy">Everything runs in your browser. No video, audio or data ever leaves this machine — nothing is uploaded, recorded or stored.</p>
+  <p id="startMsg"></p>
+</div>
+
+<div id="app">
+  <video id="video" playsinline muted></video>
+  <canvas id="view"></canvas>
+  <div id="star"></div>
+  <div id="flash"></div>
+  <div id="hint">breathe to fog · pinch to draw · fist to wipe · <kbd>space</kbd> fog · <kbd>C</kbd> clear · <kbd>S</kbd> save · <kbd>D</kbd> debug · <kbd>esc</kbd></div>
+  <div id="debug">
+    <canvas id="meter" width="520" height="140"></canvas>
+    <div id="dbgLegend"><b style="color:#fff">━ mic peak</b> &nbsp;<b style="color:#7fb8ff">━ floor</b> &nbsp;<b style="color:#ffb35c">┅ trigger</b> &nbsp;<b style="color:#8be28b">▮ breath</b></div>
+    <pre id="dbgText"></pre>
+  </div>
+  <div id="micNote">no microphone — hold space to fog</div>
+  <div id="modePill"><button data-mode="fog" class="on">fog</button><button data-mode="ice">ice</button></div>
+  <div id="brushPill"><label for="brush">brush</label><input id="brush" type="range" min="7" max="38" value="15"></div>
+  <button id="shutter" title="Save this frame (S)" aria-label="Save this frame"></button>
+</div>
+
+<div id="err"></div>
+
+<script>
+'use strict';
+
+// ---------------------------------------------------------------- config
+// Rates written "per frame" were tuned at 60 fps. They are converted to elapsed
+// time with ease(), so the feel is the same on 60 Hz, 120 Hz or a dropping frame rate.
+const HANDS_VER = '0.4.1675469240';
+const FACE_VER  = '0.4.1646425229';
+
+const CFG = {
+  fogStart: 0.55,
+  frostBlur: 18,            // CSS px
+  frostBrightness: 1.18,
+  frostTint: 'rgba(242,238,231,0.62)',
+  frostScale: 0.5,          // blur is computed at half resolution, mask stays full-res
+
+  breathOn: 0.0025,         // level above floor that triggers
+  breathFull: 0.003,        // level above floor for full strength
+  floorDown: 0.05,
+  floorUp: 0.0008,
+  keyQuietMs: 300,
+  breathBlobs: 12,
+  breathReach: 0.43,        // of short edge
+  breathSpreadX: 1.45,
+  blobSoftness: 0.60,       // share of radius that is falloff
+  blobAlpha: 0.36,
+  faceEvery: 5,
+  fogFollow: 0.4,
+
+  penDown: 0.22,
+  penUp: 0.38,
+  smoothRaw: 0.45,
+  smoothBrush: 0.22,
+  starChase: 0.55,
+  tremor: 0.0006,           // of screen width
+  releaseMs: 250,
+  releaseFrames: 2,
+
+  wipeScale: 1.6,
+  wipeAlpha: 0.34,
+  wipeMaxStamps: 40,
+  wipeJump: 0.30,           // of screen size
+
+  breathInterval: 1 / 30,   // s between breath bursts (= every other frame at 60 fps)
+
+  dripMax: 28,
+  dripEveryMin: 110,        // CSS px of stroke between drips (random in range)
+  dripEveryMax: 280,
+  dripWipeEveryMin: 160,    // CSS px of fist travel between drips
+  dripWipeEveryMax: 420,
+  dripTravelMin: 0.10,      // of screen height
+  dripTravelMax: 0.42,
+  dripSpeedMin: 35,         // CSS px / s
+  dripSpeedMax: 150,
+  dripPauseChance: 0.28,    // drips run stop-go, like real ones
+  dripFade: 3,              // s a bead stays visible after it stops
+
+  // ---- ice mode
+  iceBlur: 7,               // CSS px: ice is clearer than fog
+  iceBrightness: 1.1,
+  iceSaturate: 0.55,
+  iceTint: 'rgba(198,224,246,0.42)',
+  featherCount: 48,         // frost feathers growing in from the edges
+  meltAlpha: 0.05,          // breath melts ice, per blob
+  crackMin: 0.12,           // impact radius, of short edge, weakest knock
+  crackMax: 0.26,           //                              hardest knock
+  rehitRadius: 0.65,        // a knock this close (of radius) hits the same crack
+  oneHitShatter: 0.85,      // a knock this hard breaks the centre out at once
+  shardGravity: 2400,       // CSS px / s^2
+  shardMax: 160,
+
+  // knock = a fist that moves fast and then stops dead
+  knockApproach: 2.2,       // fist size growth per second (punch toward the camera)
+  knockSpeed: 2.0,          // screen heights per second (hammer on the glass)
+  knockStop: 0.35,          // fires when speed drops below this share of its peak
+  knockPeakDecay: 0.6,      // per tracking result, so slow stops never fire
+  knockCooldown: 280,       // ms
+  knockFistMemory: 400,     // ms: tracking often loses "fist" mid-swing
+  knockLostMs: 160,         // hand vanished right after a fast swing = it hit
+};
+
+// per-frame rate at 60 fps -> rate for this frame's dt (seconds)
+function ease(a, dt) { return 1 - Math.pow(1 - a, dt * 60); }
+
+// ---------------------------------------------------------------- elements
+const $ = (id) => document.getElementById(id);
+const startScreen = $('start');
+const startBtn = $('startBtn');
+const startMsg = $('startMsg');
+const video = $('video');
+const view = $('view');
+const star = $('star');
+const flash = $('flash');
+const hint = $('hint');
+const micNote = $('micNote');
+const brushSlider = $('brush');
+const shutter = $('shutter');
+const errBar = $('err');
+const debugPanel = $('debug');
+const meter = $('meter');
+const meterCtx = meter.getContext('2d');
+const dbgText = $('dbgText');
+const modePill = $('modePill');
+
+const iceMask = document.createElement('canvas');        // alpha = ice still on the glass
+const iceMaskCtx = iceMask.getContext('2d');
+const crackCanvas = document.createElement('canvas');    // crack lines
+const crackCtx = crackCanvas.getContext('2d');
+const iceTexture = document.createElement('canvas');     // static grain + frost feathers
+const iceTexCtx = iceTexture.getContext('2d');
+const iceCanvas = document.createElement('canvas');      // composed ice, masked
+const iceCtx = iceCanvas.getContext('2d');
+
+const ctx = view.getContext('2d');
+const fogCanvas = document.createElement('canvas');      // alpha = amount of fog
+const fogCtx = fogCanvas.getContext('2d');
+const blurCanvas = document.createElement('canvas');     // half-res blurred camera
+const blurCtx = blurCanvas.getContext('2d');
+const frostCanvas = document.createElement('canvas');    // frost, masked by fog
+const frostCtx = frostCanvas.getContext('2d');
+
+// ---------------------------------------------------------------- state
+let dpr = 1, W = 0, H = 0;
+const L = { ox: 0, oy: 0, dw: 0, dh: 0 };                 // video cover layout in device px
+
+let stream = null;
+let audioCtx = null, analyser = null, audioBuf = null;
+let noiseFloor = null;
+let lastKeyAt = -1e9;
+let spaceHeld = false;
+
+let running = false, rafId = 0;
+let hands = null, faceDet = null, mpReady = false, busy = false, inferCount = 0;
+
+let mouthTarget = null;
+const fogCenter = { x: 0, y: 0, set: false };
+
+const hand = { present: false, fist: false, raw: null, target: null };
+const pen = { down: false, releasedFrames: 0, releaseStart: 0 };
+const brush = { x: 0, y: 0 };
+const stroke = { p1: null, m0: null };
+const wipe = { last: null, carry: 0 };
+const starPos = { x: 0, y: 0, set: false };
+let hintTimer = 0;
+let lastFrameAt = 0;
+let breathAccum = 0;
+
+// drips
+const drips = [];
+const dripState = { stroke: 0, strokeNext: 0, wipe: 0, wipeNext: 0 };
+
+// mode
+let mode = 'fog';
+let iceReady = false;
+const impacts = [];
+const shards = [];
+let micQuietUntil = 0;     // our own crack sounds must not read as breath
+const knock = { prev: null, peakA: 0, peakV: 0, fistAt: -1e9, lastAt: -1e9, approach: 0, speed: 0, lastStrength: null };
+
+const HINTS = {
+  fog: 'breathe to fog · pinch to draw · fist to wipe · <kbd>space</kbd> fog · <kbd>C</kbd> clear · <kbd>S</kbd> save · <kbd>M</kbd> ice · <kbd>D</kbd> debug · <kbd>esc</kbd>',
+  ice: 'breathe to melt · knock with a fist to crack, again to shatter · click works too · <kbd>C</kbd> refreeze · <kbd>S</kbd> save · <kbd>M</kbd> fog · <kbd>esc</kbd>',
+};
+
+// the mask the finger and the breath work on in the current mode
+function maskCtx() { return mode === 'ice' ? iceMaskCtx : fogCtx; }
+
+// debug
+let debugOn = false;
+const HIST = 260;
+const hist = { peak: new Float32Array(HIST), floor: new Float32Array(HIST), strength: new Float32Array(HIST), i: 0 };
+const dbg = { peak: null, floor: null, strength: 0, keyQuiet: false, pinch: null, fist: false, indexExt: false,
+  frames: 0, results: 0, fps: 0, tps: 0, dt: 0, lastCount: 0, lastText: 0 };
+
+// ---------------------------------------------------------------- errors: shown, never swallowed
+function showError(msg) {
+  errBar.textContent = String(msg);
+  errBar.classList.add('show');
+}
+window.addEventListener('error', (e) => showError(e.message + (e.filename ? `\n  at ${e.filename}:${e.lineno}` : '')));
+window.addEventListener('unhandledrejection', (e) => showError('Unhandled: ' + (e.reason && e.reason.stack || e.reason)));
+
+if (location.protocol === 'file:') {
+  startMsg.innerHTML = 'This page is open as a file (file://). Browsers only allow the camera on https:// or localhost. ' +
+    'Serve the folder, e.g. <code>python3 -m http.server</code>, then open <code>http://localhost:8000/fog.html</code>.';
+}
+
+// ---------------------------------------------------------------- sizing
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const nW = Math.max(1, Math.round(window.innerWidth * dpr));
+  const nH = Math.max(1, Math.round(window.innerHeight * dpr));
+  if (nW === W && nH === H) return;
+
+  const keep = W > 0 && H > 0;
+  const old = keep ? copyOf(fogCanvas) : null;
+  const oldIce = keep && iceReady ? copyOf(iceMask) : null;
+  const oldCrack = keep && iceReady ? copyOf(crackCanvas) : null;
+  W = nW; H = nH;
+  if (iceReady) {
+    for (const cv of [iceMask, crackCanvas, iceCanvas]) { cv.width = W; cv.height = H; }
+    buildIceTexture();
+    if (oldIce) { iceMaskCtx.drawImage(oldIce, 0, 0, W, H); crackCtx.drawImage(oldCrack, 0, 0, W, H); }
+    else resetIce();
+  }
+  impacts.length = 0;
+  shards.length = 0;
+  view.width = W; view.height = H;
+  fogCanvas.width = W; fogCanvas.height = H;
+  frostCanvas.width = W; frostCanvas.height = H;
+  blurCanvas.width = Math.max(1, Math.round(W * CFG.frostScale));
+  blurCanvas.height = Math.max(1, Math.round(H * CFG.frostScale));
+
+  if (old) fogCtx.drawImage(old, 0, 0, W, H);
+  else resetFog();
+
+  mouthTarget = null;
+  fogCenter.set = false;
+  stroke.p1 = null;
+  wipe.last = null;
+  drips.length = 0;
+}
+window.addEventListener('resize', () => { if (running) resize(); });
+
+function copyOf(cv) {
+  const c = document.createElement('canvas');
+  c.width = cv.width; c.height = cv.height;
+  c.getContext('2d').drawImage(cv, 0, 0);
+  return c;
+}
+
+function resetFog() {
+  fogCtx.globalCompositeOperation = 'source-over';
+  fogCtx.clearRect(0, 0, W, H);
+  fogCtx.fillStyle = `rgba(0,0,0,${CFG.fogStart})`;
+  fogCtx.fillRect(0, 0, W, H);
+}
+
+function layout() {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const s = Math.max(W / vw, H / vh);
+  L.dw = vw * s; L.dh = vh * s;
+  L.ox = (W - L.dw) / 2; L.oy = (H - L.dh) / 2;
+}
+
+// normalized video coords -> mirrored screen device px
+function toScreen(nx, ny) {
+  return { x: W - (L.ox + nx * L.dw), y: L.oy + ny * L.dh };
+}
+
+// ---------------------------------------------------------------- breath
+function breathStrength(now, dt) {
+  dbg.keyQuiet = now - lastKeyAt < CFG.keyQuietMs || now < micQuietUntil;
+  if (!analyser) { dbg.peak = null; dbg.floor = null; return spaceHeld ? 1 : 0; }
+
+  analyser.getFloatTimeDomainData(audioBuf);
+  let peak = 0;
+  for (let i = 0; i < audioBuf.length; i++) {
+    const v = Math.abs(audioBuf[i]);
+    if (v > peak) peak = v;
+  }
+  if (noiseFloor === null) noiseFloor = peak;
+  // asymmetric chase: drop fast, rise very slowly
+  if (peak < noiseFloor) noiseFloor += (peak - noiseFloor) * ease(CFG.floorDown, dt);
+  else noiseFloor += (peak - noiseFloor) * ease(CFG.floorUp, dt);
+  dbg.peak = peak;
+  dbg.floor = noiseFloor;
+
+  if (spaceHeld) return 1;
+  if (dbg.keyQuiet) return 0;
+  const over = peak - noiseFloor;
+  if (over <= CFG.breathOn) return 0;
+  const ramp = Math.min(1, (over - CFG.breathOn) / (CFG.breathFull - CFG.breathOn));
+  return 0.35 + 0.65 * ramp;
+}
+
+function breathe(strength) {
+  const fogCtx = maskCtx();   // fog mode adds fog; ice mode melts ice
+  const short = Math.min(W, H);
+  const reach = CFG.breathReach * short;
+  const cx = fogCenter.x;
+  const cy = fogCenter.y + reach * 0.14;              // breath falls
+  const core = 1 - CFG.blobSoftness;
+  const a = (mode === 'ice' ? CFG.meltAlpha : CFG.blobAlpha) * strength;
+
+  fogCtx.globalCompositeOperation = mode === 'ice' ? 'destination-out' : 'source-over';
+  for (let i = 0; i < CFG.breathBlobs; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const d = Math.sqrt(Math.random()) * reach * 0.6;
+    const x = cx + Math.cos(ang) * d * CFG.breathSpreadX;   // drifts sideways
+    const y = cy + Math.sin(ang) * d;
+    const r = reach * (0.16 + Math.random() * 0.24);
+    const g = fogCtx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(0,0,0,${a})`);
+    g.addColorStop(core, `rgba(0,0,0,${a})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    fogCtx.fillStyle = g;
+    fogCtx.beginPath();
+    fogCtx.arc(x, y, r, 0, Math.PI * 2);
+    fogCtx.fill();
+  }
+  fogCtx.globalCompositeOperation = 'source-over';
+}
+
+// ---------------------------------------------------------------- drawing (erase with destination-out)
+function brushRadius() { return Number(brushSlider.value) * dpr; }
+
+function startStroke() {
+  pen.down = true;
+  pen.releasedFrames = 0;
+  pen.releaseStart = 0;
+  brush.x = hand.target.x; brush.y = hand.target.y;
+  stroke.p1 = null; stroke.m0 = null;
+}
+
+function endStroke() {
+  pen.down = false;
+  pen.releasedFrames = 0;
+  pen.releaseStart = 0;
+  stroke.p1 = null; stroke.m0 = null;
+}
+
+function countRelease(now) {
+  if (!pen.down) return;
+  if (pen.releasedFrames === 0) pen.releaseStart = now;
+  pen.releasedFrames++;
+  if (pen.releasedFrames >= CFG.releaseFrames && now - pen.releaseStart >= CFG.releaseMs) endStroke();
+}
+
+function addStrokePoint(x, y) {
+  const fogCtx = maskCtx();   // the finger clears fog or ice, whichever is up
+  const r = brushRadius();
+  fogCtx.globalCompositeOperation = 'destination-out';
+  fogCtx.fillStyle = '#000';
+  fogCtx.strokeStyle = '#000';
+  fogCtx.lineCap = 'round';
+  fogCtx.lineJoin = 'round';
+  fogCtx.lineWidth = r * 2;
+
+  if (!stroke.p1) {
+    stroke.p1 = { x, y };
+    stroke.m0 = { x, y };
+    fogCtx.beginPath();
+    fogCtx.arc(x, y, r, 0, Math.PI * 2);
+    fogCtx.fill();
+    fogCtx.globalCompositeOperation = 'source-over';
+    return;
+  }
+  const p1 = stroke.p1;
+  if (Math.hypot(x - p1.x, y - p1.y) < CFG.tremor * W) {
+    fogCtx.globalCompositeOperation = 'source-over';
+    return;
+  }
+  const m1 = { x: (p1.x + x) / 2, y: (p1.y + y) / 2 };
+  fogCtx.beginPath();
+  fogCtx.moveTo(stroke.m0.x, stroke.m0.y);
+  fogCtx.quadraticCurveTo(p1.x, p1.y, m1.x, m1.y);
+  fogCtx.stroke();
+  fogCtx.globalCompositeOperation = 'source-over';
+  stroke.m0 = m1;
+  stroke.p1 = { x, y };
+
+  // water gathers along the bottom edge of the line and runs
+  dripState.stroke += Math.hypot(x - p1.x, y - p1.y) / dpr;
+  if (dripState.stroke >= dripState.strokeNext) {
+    dripState.stroke = 0;
+    dripState.strokeNext = rand(CFG.dripEveryMin, CFG.dripEveryMax);
+    spawnDrip(x + rand(-0.3, 0.3) * r, y + r * 0.8);
+  }
+}
+
+// ---------------------------------------------------------------- drips
+function rand(a, b) { return a + Math.random() * (b - a); }
+
+function spawnDrip(x, y) {
+  if (mode !== 'fog') return;                 // ice doesn't run
+  if (y >= H - 4 || x < 0 || x > W) return;
+  if (drips.length >= CFG.dripMax) {
+    const i = drips.findIndex((d) => d.state === 'rest');
+    if (i < 0) return;
+    drips.splice(i, 1);
+  }
+  drips.push({
+    x, y,
+    r: rand(2.2, 4.2) * dpr,
+    v: 0,
+    vt: rand(CFG.dripSpeedMin, CFG.dripSpeedMax) * dpr,
+    nextChange: rand(0.25, 0.7),
+    travelled: 0,
+    maxTravel: rand(CFG.dripTravelMin, CFG.dripTravelMax) * H,
+    phase: Math.random() * Math.PI * 2,
+    wobble: rand(0.3, 1.1) * dpr,
+    state: 'run',
+    fade: CFG.dripFade,
+  });
+}
+
+function updateDrips(dt) {
+  for (let i = drips.length - 1; i >= 0; i--) {
+    const d = drips[i];
+    if (d.state === 'rest') {
+      d.fade -= dt;
+      if (d.fade <= 0) drips.splice(i, 1);
+      continue;
+    }
+    d.nextChange -= dt;
+    if (d.nextChange <= 0) {
+      d.vt = Math.random() < CFG.dripPauseChance ? 0 : rand(CFG.dripSpeedMin, CFG.dripSpeedMax) * dpr;
+      d.nextChange = rand(0.25, 0.8);
+    }
+    d.v += (d.vt - d.v) * ease(0.12, dt);
+    const step = d.v * dt;
+    if (step > 0.02) {
+      d.phase += step / (14 * dpr);
+      const nx = d.x + Math.sin(d.phase) * d.wobble * (step / (6 * dpr));
+      const ny = d.y + step;
+      // the drop cuts a clear trail through the fog
+      fogCtx.globalCompositeOperation = 'destination-out';
+      fogCtx.strokeStyle = '#000';
+      fogCtx.lineCap = 'round';
+      fogCtx.lineWidth = d.r * 1.5;
+      fogCtx.beginPath();
+      fogCtx.moveTo(d.x, d.y);
+      fogCtx.lineTo(nx, ny);
+      fogCtx.stroke();
+      fogCtx.globalCompositeOperation = 'source-over';
+      d.x = nx; d.y = ny;
+      d.travelled += step;
+      d.r = Math.max(1.3 * dpr, d.r - step * 0.0035);   // loses water as it runs
+    }
+    if (d.travelled >= d.maxTravel || d.y > H + 10) d.state = 'rest';
+  }
+}
+
+function drawDrips() {
+  for (const d of drips) {
+    const a = d.state === 'run' ? 1 : Math.max(0, d.fade / CFG.dripFade);
+    if (a <= 0) continue;
+    ctx.globalAlpha = a;
+    // shadow on the lower edge of the bead
+    ctx.fillStyle = 'rgba(0,0,0,0.20)';
+    ctx.beginPath();
+    ctx.ellipse(d.x, d.y + d.r * 0.42, d.r * 0.85, d.r * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // the bead: clear in the middle, bright at the rim
+    const g = ctx.createRadialGradient(d.x, d.y, 0, d.x, d.y, d.r * 1.1);
+    g.addColorStop(0, 'rgba(255,255,255,0.04)');
+    g.addColorStop(0.7, 'rgba(255,255,255,0.10)');
+    g.addColorStop(1, 'rgba(255,255,255,0.34)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(d.x, d.y, d.r, d.r * 1.15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // specular highlight
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath();
+    ctx.arc(d.x - d.r * 0.35, d.y - d.r * 0.42, d.r * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ---------------------------------------------------------------- fist wipe (per distance, capped)
+function wipeStamp(x, y, r) {
+  const g = fogCtx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(0,0,0,${CFG.wipeAlpha})`);
+  g.addColorStop(0.55, `rgba(0,0,0,${CFG.wipeAlpha * 0.85})`);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  fogCtx.fillStyle = g;
+  fogCtx.beginPath();
+  fogCtx.arc(x, y, r, 0, Math.PI * 2);
+  fogCtx.fill();
+}
+
+function wipeTo(c, r) {
+  fogCtx.globalCompositeOperation = 'destination-out';
+  const jump = CFG.wipeJump * Math.max(W, H);
+  const last = wipe.last;
+  const d = last ? Math.hypot(c.x - last.x, c.y - last.y) : Infinity;
+
+  if (!last || d > jump) {
+    wipeStamp(c.x, c.y, r);
+    wipe.carry = 0;
+  } else if (d > 0) {
+    const step = Math.max(1, r / 2);
+    const dist = [];
+    let s = step - wipe.carry;
+    while (s <= d && dist.length < CFG.wipeMaxStamps) { dist.push(s); s += step; }
+    if (dist.length === CFG.wipeMaxStamps && s <= d) {
+      dist.length = 0;
+      for (let k = 1; k <= CFG.wipeMaxStamps; k++) dist.push(d * k / CFG.wipeMaxStamps);
+    }
+    for (const t of dist) {
+      const f = t / d;
+      wipeStamp(last.x + (c.x - last.x) * f, last.y + (c.y - last.y) * f, r);
+    }
+    wipe.carry = dist.length ? d - dist[dist.length - 1] : wipe.carry + d;
+
+    dripState.wipe += d / dpr;
+    if (dripState.wipe >= dripState.wipeNext) {
+      dripState.wipe = 0;
+      dripState.wipeNext = rand(CFG.dripWipeEveryMin, CFG.dripWipeEveryMax);
+      spawnDrip(c.x + rand(-0.6, 0.6) * r, c.y + r * 0.8);
+    }
+  }
+  fogCtx.globalCompositeOperation = 'source-over';
+  wipe.last = { x: c.x, y: c.y };
+}
+
+// ---------------------------------------------------------------- tracking results
+function onHands(results) {
+  if (!running) return;
+  const now = performance.now();
+  const lm = results.multiHandLandmarks && results.multiHandLandmarks[0];
+  dbg.results++;
+
+  if (!lm) {
+    dbg.pinch = null;
+    knockLost(now);
+    hand.present = false;
+    hand.fist = false;
+    wipe.last = null;
+    countRelease(now);              // a vanished hand counts toward release, never lifts instantly
+    return;
+  }
+
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const P = lm.map((p) => ({ x: p.x * vw, y: p.y * vh }));    // video px (true aspect)
+  const S = lm.map((p) => toScreen(p.x, p.y));                // screen device px
+  const dv = (a, b) => Math.hypot(P[a].x - P[b].x, P[a].y - P[b].y);
+  const ds = (a, b) => Math.hypot(S[a].x - S[b].x, S[a].y - S[b].y);
+
+  const handSize = dv(0, 9) || 1;
+  const pinch = dv(4, 8) / handSize;
+  const fist = [[8, 6], [12, 10], [16, 14], [20, 18]].every(([tip, pip]) => dv(tip, 0) < dv(pip, 0));
+  const indexExtended = dv(8, 0) > dv(6, 0);
+  dbg.pinch = pinch; dbg.fist = fist; dbg.indexExt = indexExtended;
+
+  const raw = { x: (S[4].x + S[8].x) / 2, y: (S[4].y + S[8].y) / 2 };
+  hand.present = true;
+  hand.fist = fist;
+  hand.raw = raw;
+  if (!hand.target) hand.target = { x: raw.x, y: raw.y };
+  else {
+    hand.target.x += (raw.x - hand.target.x) * CFG.smoothRaw;
+    hand.target.y += (raw.y - hand.target.y) * CFG.smoothRaw;
+  }
+
+  if (pen.down) {
+    if (pinch > CFG.penUp) countRelease(now);
+    else { pen.releasedFrames = 0; pen.releaseStart = 0; }   // between thresholds: hold
+  } else if (pinch < CFG.penDown && !fist && indexExtended) {
+    startStroke();
+  }
+
+  let pcx = 0, pcy = 0;
+  for (const i of [0, 5, 9, 13, 17]) { pcx += S[i].x; pcy += S[i].y; }
+  const palm = { x: pcx / 5, y: pcy / 5 };
+  if (fist) knock.fistAt = now;
+
+  if (mode === 'fog' && fist && !pen.down) {
+    const width = Math.max(ds(5, 17), ds(0, 9));
+    wipeTo(palm, CFG.wipeScale * width);
+  } else {
+    wipe.last = null;
+    wipe.carry = 0;
+  }
+
+  if (mode === 'ice' && !pen.down) detectKnock(now, palm, handSize);
+  else knock.prev = null;
+}
+
+// ---------------------------------------------------------------- knock detection
+// A knock is a fist that moves fast and then stops dead: either toward the camera
+// (the hand grows quickly) or across the glass (like hammering on it).
+function detectKnock(now, c, size) {
+  const p = knock.prev;
+  knock.prev = { t: now, x: c.x, y: c.y, s: size };
+  if (!p) { knock.peakA = 0; knock.peakV = 0; return; }
+  const dt = (now - p.t) / 1000;
+  if (dt <= 0 || dt > 0.2) { knock.peakA = 0; knock.peakV = 0; return; }
+  const jump = Math.hypot(c.x - p.x, c.y - p.y);
+  if (jump > CFG.wipeJump * Math.max(W, H)) { knock.peakA = 0; knock.peakV = 0; return; }   // tracking glitch
+
+  const a = (size - p.s) / p.s / dt;     // relative growth per second
+  const v = jump / H / dt;               // screen heights per second
+  knock.approach = a;
+  knock.speed = v;
+
+  const peakA = knock.peakA, peakV = knock.peakV;
+  const stopA = peakA > CFG.knockApproach && a < peakA * CFG.knockStop;
+  const stopV = peakV > CFG.knockSpeed && v < peakV * CFG.knockStop;
+  knock.peakA = Math.max(a, peakA * CFG.knockPeakDecay);
+  knock.peakV = Math.max(v, peakV * CFG.knockPeakDecay);
+
+  if ((stopA || stopV) && now - knock.fistAt < CFG.knockFistMemory && now - knock.lastAt > CFG.knockCooldown) {
+    const over = Math.max(stopA ? peakA / CFG.knockApproach : 0, stopV ? peakV / CFG.knockSpeed : 0);
+    fireKnock(now, c.x, c.y, over);
+  }
+}
+
+// a fast fist that disappears (motion blur, or too close to the lens) has hit the glass
+function knockLost(now) {
+  const p = knock.prev;
+  if (mode === 'ice' && p && now - p.t < CFG.knockLostMs && now - knock.fistAt < CFG.knockFistMemory &&
+      now - knock.lastAt > CFG.knockCooldown && (knock.peakA > CFG.knockApproach || knock.peakV > CFG.knockSpeed)) {
+    fireKnock(now, p.x, p.y, Math.max(knock.peakA / CFG.knockApproach, knock.peakV / CFG.knockSpeed));
+  }
+  knock.prev = null;
+  knock.peakA = 0;
+  knock.peakV = 0;
+}
+
+function fireKnock(now, x, y, over) {
+  const s = Math.max(0.2, Math.min(1, 0.35 + 0.45 * (over - 1)));
+  knock.lastAt = now;
+  knock.peakA = 0;
+  knock.peakV = 0;
+  knock.lastStrength = s;
+  hitIce(x, y, s);
+}
+
+// ---------------------------------------------------------------- ice
+function resetIce() {
+  for (const cv of [iceMask, crackCanvas, iceCanvas]) {
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  }
+  if (iceTexture.width !== W || iceTexture.height !== H) buildIceTexture();
+  iceMaskCtx.globalCompositeOperation = 'source-over';
+  iceMaskCtx.clearRect(0, 0, W, H);
+  iceMaskCtx.fillStyle = '#000';
+  iceMaskCtx.fillRect(0, 0, W, H);
+  crackCtx.clearRect(0, 0, W, H);
+  impacts.length = 0;
+  shards.length = 0;
+  iceReady = true;
+}
+
+function buildIceTexture() {
+  iceTexture.width = W; iceTexture.height = H;
+  const t = iceTexCtx;
+  t.clearRect(0, 0, W, H);
+
+  // grain
+  const nw = Math.ceil(W / 3), nh = Math.ceil(H / 3);
+  const nc = document.createElement('canvas');
+  nc.width = nw; nc.height = nh;
+  const nctx = nc.getContext('2d');
+  const id = nctx.createImageData(nw, nh);
+  for (let i = 0; i < id.data.length; i += 4) {
+    id.data[i] = 255; id.data[i + 1] = 255; id.data[i + 2] = 255;
+    id.data[i + 3] = Math.random() * 38;
+  }
+  nctx.putImageData(id, 0, 0);
+  t.imageSmoothingEnabled = true;
+  t.drawImage(nc, 0, 0, W, H);
+
+  // thicker toward the edges
+  const g = t.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.hypot(W, H) / 2);
+  g.addColorStop(0, 'rgba(240,248,255,0)');
+  g.addColorStop(1, 'rgba(240,248,255,0.42)');
+  t.fillStyle = g;
+  t.fillRect(0, 0, W, H);
+
+  // frost feathers growing in from the frame
+  t.lineCap = 'round';
+  const short = Math.min(W, H);
+  for (let f = 0; f < CFG.featherCount; f++) {
+    const side = Math.floor(Math.random() * 4);
+    let x, y, a;
+    if (side === 0) { x = rand(0, W); y = 0; a = Math.PI / 2; }
+    else if (side === 1) { x = W; y = rand(0, H); a = Math.PI; }
+    else if (side === 2) { x = rand(0, W); y = H; a = -Math.PI / 2; }
+    else { x = 0; y = rand(0, H); a = 0; }
+    feather(t, x, y, a + rand(-0.7, 0.7), short * rand(0.08, 0.22), 3);
+  }
+}
+
+function feather(t, x, y, a, len, depth) {
+  const steps = 7, st = len / steps;
+  const pts = [];
+  t.strokeStyle = `rgba(255,255,255,${0.12 + 0.07 * depth})`;
+  t.lineWidth = (0.5 + 0.25 * depth) * dpr;
+  t.beginPath();
+  t.moveTo(x, y);
+  for (let s = 0; s < steps; s++) {
+    a += rand(-0.1, 0.1);
+    x += Math.cos(a) * st;
+    y += Math.sin(a) * st;
+    t.lineTo(x, y);
+    pts.push({ x, y, a });
+  }
+  t.stroke();
+  if (depth <= 0) return;
+  for (let s = 1; s < steps; s += 2) {
+    const p = pts[s];
+    for (const side of [-1, 1]) {
+      feather(t, p.x, p.y, p.a + side * rand(0.8, 1.1), len * rand(0.25, 0.42) * (1 - (s / steps) * 0.4), depth - 1);
+    }
+  }
+}
+
+const RINGS = [0, 0.2, 0.42, 0.68, 1];
+const RING_KEEP = [0, 0.95, 0.9, 0.75, 0.5];     // how often each ring of the web is drawn
+
+function jag(a, b, amp) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len, ny = dx / len;
+  const out = [a];
+  for (const f of [0.33, 0.66]) {
+    const o = rand(-amp, amp);
+    out.push({ x: a.x + dx * f + nx * o, y: a.y + dy * f + ny * o });
+  }
+  out.push(b);
+  return out;
+}
+
+// a spider-web crack: rays out from the impact, rings across them, cells between
+function makeImpact(x, y, s) {
+  const R = Math.min(W, H) * (CFG.crackMin + (CFG.crackMax - CFG.crackMin) * s);
+  const n = 7 + Math.floor(Math.random() * 5);
+  const base = Math.random() * Math.PI * 2, slice = (Math.PI * 2) / n;
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const a = base + i * slice + rand(-0.3, 0.3) * slice;
+    const row = [{ x, y }];
+    for (let k = 1; k < RINGS.length; k++) {
+      const aa = a + rand(-0.07, 0.07);
+      const rr = R * RINGS[k] * rand(0.86, 1.14);
+      row.push({ x: x + Math.cos(aa) * rr, y: y + Math.sin(aa) * rr });
+    }
+    pts.push(row);
+  }
+  const rays = pts.map((row) => row.slice(0, -1).map((p, k) => jag(p, row[k + 1], R * 0.03)));
+  const tails = pts.map((row) => {
+    const last = row[row.length - 1], prev = row[row.length - 2];
+    const a = Math.atan2(last.y - prev.y, last.x - prev.x) + rand(-0.15, 0.15);
+    const L = R * rand(0.15, 0.6);
+    return jag(last, { x: last.x + Math.cos(a) * L, y: last.y + Math.sin(a) * L }, R * 0.025);
+  });
+  const ringSegs = [];
+  for (let k = 1; k < RINGS.length; k++) {
+    for (let i = 0; i < n; i++) if (Math.random() < RING_KEEP[k]) ringSegs.push([pts[i][k], pts[(i + 1) % n][k]]);
+  }
+  const cells = [];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    for (let k = 0; k < RINGS.length - 1; k++) {
+      cells.push({ k, gone: false, poly: [...rays[i][k], pts[j][k + 1], ...rays[j][k].slice().reverse()] });
+    }
+  }
+  return { x, y, R, s, n, rays, tails, ringSegs, cells, hits: 1 };
+}
+
+function crackPath(c, imp) {
+  c.beginPath();
+  const line = (p) => { c.moveTo(p[0].x, p[0].y); for (let q = 1; q < p.length; q++) c.lineTo(p[q].x, p[q].y); };
+  for (const segs of imp.rays) for (const sg of segs) line(sg);
+  for (const t of imp.tails) line(t);
+  for (const sg of imp.ringSegs) line(sg);
+}
+
+function drawCracks(imp) {
+  const c = crackCtx;
+  const g = c.createRadialGradient(imp.x, imp.y, 0, imp.x, imp.y, imp.R * 0.09);
+  g.addColorStop(0, 'rgba(255,255,255,0.6)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = g;
+  c.beginPath();
+  c.arc(imp.x, imp.y, imp.R * 0.09, 0, Math.PI * 2);
+  c.fill();
+
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  c.save();
+  c.translate(0.9 * dpr, 1.1 * dpr);
+  c.strokeStyle = 'rgba(30,50,70,0.35)';
+  c.lineWidth = 2.2 * dpr;
+  crackPath(c, imp);
+  c.stroke();
+  c.restore();
+  c.strokeStyle = 'rgba(255,255,255,0.85)';
+  c.lineWidth = 1.1 * dpr;
+  crackPath(c, imp);
+  c.stroke();
+}
+
+function hitIce(x, y, s) {
+  if (mode !== 'ice' || !iceReady) return;
+  playKnock(s);
+  shake(s);
+  let imp = null, best = Infinity;
+  for (const i of impacts) {
+    const d = Math.hypot(i.x - x, i.y - y);
+    if (d < i.R * CFG.rehitRadius && d < best && i.cells.some((c) => !c.gone)) { best = d; imp = i; }
+  }
+  if (imp) {
+    imp.hits++;
+    imp.s = Math.max(imp.s, s);
+    if (imp.hits === 2) shatterCells(imp, (c) => c.k <= 1 || (c.k === 2 && Math.random() < 0.55));
+    else shatterCells(imp, () => true);
+  } else {
+    imp = makeImpact(x, y, s);
+    impacts.push(imp);
+    drawCracks(imp);
+    if (s > CFG.oneHitShatter) shatterCells(imp, (c) => c.k === 0);
+  }
+}
+
+function shatterCells(imp, pick) {
+  let count = 0;
+  for (const cell of imp.cells) {
+    if (!cell.gone && pick(cell)) { cell.gone = true; makeShard(cell, imp); count++; }
+  }
+  if (count) playShatter(count);
+  return count;
+}
+
+function polyPath(c, poly, ox, oy) {
+  c.beginPath();
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i];
+    if (i === 0) c.moveTo(p.x - ox, p.y - oy); else c.lineTo(p.x - ox, p.y - oy);
+  }
+  c.closePath();
+}
+
+function makeShard(cell, imp) {
+  const poly = cell.poly;
+  let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity, cx = 0, cy = 0;
+  for (const p of poly) {
+    minx = Math.min(minx, p.x); miny = Math.min(miny, p.y);
+    maxx = Math.max(maxx, p.x); maxy = Math.max(maxy, p.y);
+    cx += p.x; cy += p.y;
+  }
+  cx /= poly.length; cy /= poly.length;
+  minx = Math.max(0, Math.floor(minx) - 2); miny = Math.max(0, Math.floor(miny) - 2);
+  maxx = Math.min(W, Math.ceil(maxx) + 2); maxy = Math.min(H, Math.ceil(maxy) + 2);
+  const bw = maxx - minx, bh = maxy - miny;
+
+  if (bw >= 2 && bh >= 2) {
+    // lift the piece out of the ice as it looks right now
+    const cv = document.createElement('canvas');
+    cv.width = bw; cv.height = bh;
+    const c = cv.getContext('2d');
+    c.drawImage(iceCanvas, minx, miny, bw, bh, 0, 0, bw, bh);
+    c.globalCompositeOperation = 'destination-in';
+    polyPath(c, poly, minx, miny);
+    c.fill();
+    c.globalCompositeOperation = 'source-over';
+    c.strokeStyle = 'rgba(255,255,255,0.75)';
+    c.lineWidth = 1.2 * dpr;
+    c.stroke();
+
+    const dx = cx - imp.x, dy = cy - imp.y, dl = Math.hypot(dx, dy) || 1;
+    const sp = rand(40, 200) * dpr * (0.6 + imp.s);
+    shards.push({
+      img: cv, ox: cx - minx, oy: cy - miny, x: cx, y: cy,
+      vx: (dx / dl) * sp, vy: (dy / dl) * sp * 0.5 - rand(0, 90) * dpr,
+      rot: 0, vr: rand(-3.5, 3.5),
+      delay: cell.k * 0.035 + rand(0, 0.06),
+      size: Math.max(bw, bh),
+    });
+    if (shards.length > CFG.shardMax) shards.splice(0, shards.length - CFG.shardMax);
+  }
+
+  // cut the hole
+  for (const mc of [iceMaskCtx, crackCtx]) {
+    mc.globalCompositeOperation = 'destination-out';
+    mc.fillStyle = '#000';
+    mc.strokeStyle = '#000';
+    mc.lineWidth = 1.5 * dpr;
+    polyPath(mc, poly, 0, 0);
+    mc.fill();
+    mc.stroke();
+    mc.globalCompositeOperation = 'source-over';
+  }
+}
+
+function updateShards(dt) {
+  const g = CFG.shardGravity * dpr;
+  for (let i = shards.length - 1; i >= 0; i--) {
+    const s = shards[i];
+    if (s.delay > 0) { s.delay -= dt; continue; }
+    s.vy += g * dt;
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+    s.rot += s.vr * dt;
+    if (s.y - s.size > H) shards.splice(i, 1);
+  }
+}
+
+function drawShards() {
+  if (!shards.length) return;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.35)';
+  ctx.shadowBlur = 10 * dpr;
+  ctx.shadowOffsetY = 4 * dpr;
+  for (const s of shards) {
+    const c = Math.cos(s.rot), n = Math.sin(s.rot);
+    ctx.setTransform(c, n, -n, c, s.x, s.y);
+    ctx.drawImage(s.img, -s.ox, -s.oy);
+  }
+  ctx.restore();
+}
+
+function shake(s) {
+  const a = (2 + 6 * s);
+  view.animate([
+    { transform: 'translate(0,0)' },
+    { transform: `translate(${rand(-a, a)}px, ${a}px)` },
+    { transform: `translate(${rand(-a, a) * 0.5}px, ${-a * 0.4}px)` },
+    { transform: 'translate(0,0)' },
+  ], { duration: 170, easing: 'ease-out' });
+}
+
+// ---------------------------------------------------------------- sound (synthesised, nothing loaded)
+let noiseBuf = null, noiseBufCtx = null;
+function getNoise() {
+  if (noiseBufCtx !== audioCtx) {
+    noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    noiseBufCtx = audioCtx;
+  }
+  return noiseBuf;
+}
+
+function env(g, t, peak, attack, decay) {
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(peak, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
+}
+
+function noiseBurst(t, peak, decay, type, freq, q) {
+  const src = audioCtx.createBufferSource();
+  src.buffer = getNoise();
+  const f = audioCtx.createBiquadFilter();
+  f.type = type;
+  f.frequency.value = freq;
+  if (q) f.Q.value = q;
+  const g = audioCtx.createGain();
+  env(g, t, peak, 0.002, decay);
+  src.connect(f).connect(g).connect(audioCtx.destination);
+  src.start(t, Math.random() * 0.5);
+  src.stop(t + decay + 0.05);
+}
+
+function soundReady() { return audioCtx && audioCtx.state === 'running'; }
+
+function playKnock(s) {
+  if (!soundReady()) return;
+  micQuietUntil = performance.now() + 700;
+  const t = audioCtx.currentTime;
+  const o = audioCtx.createOscillator();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(150, t);
+  o.frequency.exponentialRampToValueAtTime(55, t + 0.15);
+  const g = audioCtx.createGain();
+  env(g, t, 0.08 + 0.32 * s, 0.004, 0.16);
+  o.connect(g).connect(audioCtx.destination);
+  o.start(t);
+  o.stop(t + 0.25);
+  noiseBurst(t, 0.05 + 0.22 * s, 0.07, 'highpass', 2200);
+}
+
+function playShatter(n) {
+  if (!soundReady()) return;
+  micQuietUntil = performance.now() + 1000;
+  const t = audioCtx.currentTime;
+  noiseBurst(t, 0.18, 0.35, 'bandpass', 3800, 0.7);
+  const pings = Math.min(28, 6 + n * 2);
+  for (let i = 0; i < pings; i++) {
+    const tt = t + Math.pow(Math.random(), 1.6) * 0.45;
+    const o = audioCtx.createOscillator();
+    o.type = 'triangle';
+    o.frequency.value = rand(2400, 7000);
+    const g = audioCtx.createGain();
+    env(g, tt, rand(0.015, 0.05), 0.001, rand(0.05, 0.22));
+    o.connect(g).connect(audioCtx.destination);
+    o.start(tt);
+    o.stop(tt + 0.3);
+  }
+}
+
+// ---------------------------------------------------------------- mode
+function applyMode() {
+  for (const b of modePill.querySelectorAll('button')) b.classList.toggle('on', b.dataset.mode === mode);
+  hint.innerHTML = HINTS[mode];
+  micNote.textContent = mode === 'ice' ? 'no microphone — hold space to melt' : 'no microphone — hold space to fog';
+  hint.classList.remove('faded');
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => hint.classList.add('faded'), 9000);
+}
+
+function setMode(m) {
+  if (m === mode) return;
+  mode = m;
+  endStroke();
+  drips.length = 0;
+  shards.length = 0;
+  wipe.last = null;
+  knock.prev = null;
+  if (mode === 'ice' && !iceReady) resetIce();
+  applyMode();
+}
+
+function onFace(results) {
+  if (!running) return;
+  const det = results.detections && results.detections[0];
+  if (!det || !det.landmarks || det.landmarks.length < 4) return;
+  const m = det.landmarks[3];                                   // mouth centre
+  mouthTarget = toScreen(m.x, m.y);
+}
+
+function pumpInference() {
+  if (busy || !mpReady || !running) return;
+  busy = true;
+  inferCount++;
+  const doFace = inferCount % CFG.faceEvery === 0;
+  hands.send({ image: video })
+    .then(() => (doFace && running ? faceDet.send({ image: video }) : null))
+    .then(() => { busy = false; }, (e) => { busy = false; showError('Tracking error: ' + (e && e.stack || e)); });
+}
+
+// ---------------------------------------------------------------- frame
+function frame(now) {
+  if (!running) return;
+  rafId = requestAnimationFrame(frame);
+  const dt = lastFrameAt ? Math.min(0.1, Math.max(0.001, (now - lastFrameAt) / 1000)) : 1 / 60;
+  lastFrameAt = now;
+  dbg.dt = dt;
+  dbg.frames++;
+  if (video.readyState < 2 || !video.videoWidth) return;
+
+  layout();
+  pumpInference();
+
+  // fog centre trails the mouth
+  const target = mouthTarget || { x: W / 2, y: H * 0.64 };
+  if (!fogCenter.set) { fogCenter.x = target.x; fogCenter.y = target.y; fogCenter.set = true; }
+  const kFog = ease(CFG.fogFollow, dt);
+  fogCenter.x += (target.x - fogCenter.x) * kFog;
+  fogCenter.y += (target.y - fogCenter.y) * kFog;
+
+  // breath (paused while drawing), at a fixed rate whatever the frame rate
+  const strength = breathStrength(now, dt);
+  dbg.strength = pen.down ? 0 : strength;
+  breathAccum = Math.min(breathAccum + dt, CFG.breathInterval * 2);
+  if (strength > 0 && !pen.down && breathAccum >= CFG.breathInterval) {
+    breathAccum -= CFG.breathInterval;
+    breathe(strength);
+  }
+
+  // drawing: second smoothing pass
+  if (hand.target) {
+    if (pen.down) {
+      const kBrush = ease(CFG.smoothBrush, dt);
+      brush.x += (hand.target.x - brush.x) * kBrush;
+      brush.y += (hand.target.y - brush.y) * kBrush;
+      addStrokePoint(brush.x, brush.y);
+    } else {
+      brush.x = hand.target.x; brush.y = hand.target.y;
+    }
+  }
+
+  updateDrips(dt);
+
+  // --- layer 1: camera, mirrored
+  ctx.save();
+  ctx.translate(W, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(video, L.ox, L.oy, L.dw, L.dh);
+  ctx.restore();
+
+  // --- layer 3: frost = blurred, brightened, tinted camera, masked by fog
+  const bs = CFG.frostScale;
+  const ice = mode === 'ice';
+  const blurPx = (ice ? CFG.iceBlur : CFG.frostBlur) * dpr * bs;
+  const m = blurPx * 3;                                         // overscan so edges don't go dark
+  blurCtx.save();
+  blurCtx.clearRect(0, 0, blurCanvas.width, blurCanvas.height);
+  blurCtx.translate(blurCanvas.width, 0);
+  blurCtx.scale(-1, 1);
+  blurCtx.filter = ice
+    ? `blur(${blurPx}px) brightness(${CFG.iceBrightness}) saturate(${CFG.iceSaturate})`
+    : `blur(${blurPx}px) brightness(${CFG.frostBrightness})`;
+  blurCtx.drawImage(video, L.ox * bs - m, L.oy * bs - m, L.dw * bs + 2 * m, L.dh * bs + 2 * m);
+  blurCtx.restore();
+
+  if (!ice) {
+    frostCtx.globalCompositeOperation = 'source-over';
+    frostCtx.clearRect(0, 0, W, H);
+    frostCtx.drawImage(blurCanvas, 0, 0, W, H);
+    frostCtx.fillStyle = CFG.frostTint;
+    frostCtx.fillRect(0, 0, W, H);
+    frostCtx.globalCompositeOperation = 'destination-in';
+    frostCtx.drawImage(fogCanvas, 0, 0);
+    frostCtx.globalCompositeOperation = 'source-over';
+
+    ctx.drawImage(frostCanvas, 0, 0);
+    drawDrips();
+  } else {
+    // ice = clearer, colder camera + grain and feathers + cracks, masked by what's left of the ice
+    iceCtx.globalCompositeOperation = 'source-over';
+    iceCtx.clearRect(0, 0, W, H);
+    iceCtx.drawImage(blurCanvas, 0, 0, W, H);
+    iceCtx.fillStyle = CFG.iceTint;
+    iceCtx.fillRect(0, 0, W, H);
+    iceCtx.drawImage(iceTexture, 0, 0);
+    iceCtx.drawImage(crackCanvas, 0, 0);
+    iceCtx.globalCompositeOperation = 'destination-in';
+    iceCtx.drawImage(iceMask, 0, 0);
+    iceCtx.globalCompositeOperation = 'source-over';
+
+    ctx.drawImage(iceCanvas, 0, 0);
+    updateShards(dt);
+    drawShards();
+  }
+
+  // star on the fingertip
+  const showStar = hand.present && !hand.fist && hand.raw;
+  if (showStar) {
+    if (!starPos.set) { starPos.x = hand.raw.x; starPos.y = hand.raw.y; starPos.set = true; }
+    const kStar = ease(CFG.starChase, dt);
+    starPos.x += (hand.raw.x - starPos.x) * kStar;
+    starPos.y += (hand.raw.y - starPos.y) * kStar;
+    star.style.transform = `translate(${starPos.x / dpr}px, ${starPos.y / dpr}px)`;
+  } else {
+    starPos.set = false;
+  }
+  star.classList.toggle('on', !!showStar);
+  star.classList.toggle('down', !!showStar && pen.down);
+
+  updateDebug(now);
+}
+
+// ---------------------------------------------------------------- debug panel
+function updateDebug(now) {
+  // rates, counted even when hidden
+  if (now - dbg.lastCount >= 500) {
+    const secs = (now - dbg.lastCount) / 1000;
+    if (dbg.lastCount) { dbg.fps = dbg.frames / secs; dbg.tps = dbg.results / secs; }
+    dbg.frames = 0; dbg.results = 0; dbg.lastCount = now;
+  }
+  if (!debugOn) return;
+
+  hist.peak[hist.i] = dbg.peak === null ? 0 : dbg.peak;
+  hist.floor[hist.i] = dbg.floor === null ? 0 : dbg.floor;
+  hist.strength[hist.i] = dbg.strength;
+  hist.i = (hist.i + 1) % HIST;
+
+  const mw = meter.width, mh = meter.height;
+  let top = 0.02;
+  for (let i = 0; i < HIST; i++) top = Math.max(top, hist.peak[i] * 1.15, hist.floor[i] + CFG.breathFull * 1.5);
+  const yOf = (v) => mh - (v / top) * (mh - 6) - 3;
+  const xOf = (k) => (k / (HIST - 1)) * mw;
+
+  meterCtx.clearRect(0, 0, mw, mh);
+  // breath strength as green columns
+  meterCtx.fillStyle = 'rgba(139,226,139,0.35)';
+  for (let k = 0; k < HIST; k++) {
+    const s = hist.strength[(hist.i + k) % HIST];
+    if (s > 0) meterCtx.fillRect(xOf(k), mh - s * mh, mw / HIST + 1, s * mh);
+  }
+  const line = (get, color, dash) => {
+    meterCtx.strokeStyle = color;
+    meterCtx.lineWidth = 2;
+    meterCtx.setLineDash(dash || []);
+    meterCtx.beginPath();
+    for (let k = 0; k < HIST; k++) {
+      const v = get((hist.i + k) % HIST);
+      if (k === 0) meterCtx.moveTo(xOf(k), yOf(v)); else meterCtx.lineTo(xOf(k), yOf(v));
+    }
+    meterCtx.stroke();
+  };
+  line((j) => hist.floor[j] + CFG.breathOn, '#ffb35c', [6, 5]);
+  line((j) => hist.floor[j], '#7fb8ff');
+  line((j) => hist.peak[j], '#ffffff');
+  meterCtx.setLineDash([]);
+
+  if (now - dbg.lastText < 120) return;
+  dbg.lastText = now;
+  const f4 = (v) => (v === null ? '  —  ' : v.toFixed(4));
+  let mic;
+  if (dbg.peak === null) mic = 'no microphone';
+  else {
+    const over = dbg.peak - dbg.floor;
+    mic = `peak ${f4(dbg.peak)}  floor ${f4(dbg.floor)}  ${over >= 0 ? '+' : ''}${over.toFixed(4)}`;
+  }
+  let breath = 'quiet';
+  if (spaceHeld) breath = 'SPACE (forced)';
+  else if (pen.down) breath = 'paused while drawing';
+  else if (dbg.keyQuiet) breath = 'ignored (key pressed)';
+  else if (dbg.strength > 0) breath = `BREATH ${dbg.strength.toFixed(2)}`;
+  else if (dbg.peak !== null) breath = `needs +${CFG.breathOn.toFixed(4)} over floor`;
+
+  const pinchS = dbg.pinch === null ? '—' : dbg.pinch.toFixed(2);
+  let gesture = 'no hand';
+  if (hand.present) gesture = pen.down ? 'DRAWING' : dbg.fist ? 'FIST (wiping)' : 'open';
+
+  dbgText.textContent =
+    `fps       ${dbg.fps.toFixed(0).padStart(3)}   dt ${(dbg.dt * 1000).toFixed(1)} ms\n` +
+    `tracking  ${dbg.tps.toFixed(0).padStart(3)}/s ${mpReady ? '' : '(not loaded)'}\n` +
+    `mic       ${mic}\n` +
+    `breath    ${breath}\n` +
+    `pinch     ${pinchS}   down<${CFG.penDown} up>${CFG.penUp}\n` +
+    `hand      ${gesture}${hand.present ? `   index ${dbg.indexExt ? 'extended' : 'curled'}` : ''}\n` +
+    `drips     ${drips.length}   brush ${brushSlider.value}px   dpr ${dpr}\n` +
+    `mode      ${mode}` + (mode === 'ice'
+      ? `   cracks ${impacts.length}   shards ${shards.length}\n` +
+        `knock     toward ${knock.approach.toFixed(1)}/s (>${CFG.knockApproach})   across ${knock.speed.toFixed(1)}/s (>${CFG.knockSpeed})\n` +
+        `          last hit ${knock.lastStrength === null ? '—' : knock.lastStrength.toFixed(2)}`
+      : '');
+}
+
+// ---------------------------------------------------------------- start / stop
+function cameraErrorText(e) {
+  const n = e && e.name;
+  if (n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError')
+    return 'Camera access was refused, so there is no mirror to fog. Allow the camera for this page in your browser\'s site settings, then press the button again.';
+  if (n === 'NotFoundError' || n === 'DevicesNotFoundError') return 'No camera was found on this machine.';
+  if (n === 'NotReadableError' || n === 'TrackStartError') return 'The camera is busy — another app or tab is using it. Close that and try again.';
+  return 'Could not open the camera: ' + (e && e.message || e);
+}
+
+async function initTracking() {
+  if (hands) return;
+  hands = new Hands({ locateFile: (f) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@${HANDS_VER}/${f}` });
+  hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.6, minTrackingConfidence: 0.5, selfieMode: false });
+  hands.onResults(onHands);
+  faceDet = new FaceDetection({ locateFile: (f) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection@${FACE_VER}/${f}` });
+  faceDet.setOptions({ model: 'short', minDetectionConfidence: 0.5, selfieMode: false });
+  faceDet.onResults(onFace);
+  await hands.initialize();
+  await faceDet.initialize();
+}
+
+async function start() {
+  startMsg.textContent = '';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    startMsg.innerHTML = 'Camera access isn\'t available here. Browsers only allow it on https:// or localhost — ' +
+      'opening the file directly (file://) won\'t work. Try <code>python3 -m http.server</code> and open <code>http://localhost:8000/fog.html</code>.';
+    return;
+  }
+  if (typeof Hands === 'undefined' || typeof FaceDetection === 'undefined') {
+    startMsg.textContent = 'Hand tracking could not be loaded from the CDN. Check your internet connection and reload.';
+    return;
+  }
+
+  // created inside the click so the browser lets it run
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  startBtn.disabled = true;
+  startBtn.textContent = 'asking for the camera…';
+
+  const videoC = { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } };
+  const audioC = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+  let gotAudio = true;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: videoC, audio: audioC });
+  } catch (e1) {
+    gotAudio = false;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: videoC });
+    } catch (e2) {
+      startMsg.textContent = cameraErrorText(e2);
+      resetStartButton();
+      audioCtx.close(); audioCtx = null;
+      return;
+    }
+  }
+
+  video.srcObject = stream;
+  await video.play();
+  if (!video.videoWidth) await new Promise((res) => video.addEventListener('loadedmetadata', res, { once: true }));
+
+  await audioCtx.resume();
+  if (gotAudio && stream.getAudioTracks().length) {
+    const src = audioCtx.createMediaStreamSource(stream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 1024;
+    src.connect(analyser);                    // not connected to speakers
+    audioBuf = new Float32Array(analyser.fftSize);
+    noiseFloor = null;
+  } else {
+    analyser = null;
+  }
+  micNote.classList.toggle('show', !analyser);
+
+  startBtn.textContent = 'loading hand tracking…';
+  try {
+    await initTracking();
+    mpReady = true;
+  } catch (e) {
+    showError('Hand tracking failed to start: ' + (e && e.stack || e) + '\nThe fog still works — breathe or hold space.');
+    mpReady = false;
+  }
+
+  W = 0; H = 0;
+  resize();
+  resetFog();
+  endStroke();
+  hand.present = false; hand.target = null; hand.raw = null;
+  starPos.set = false;
+  iceReady = false;
+  if (mode === 'ice') resetIce();
+  knock.prev = null;
+  lastFrameAt = 0;
+  breathAccum = 0;
+  drips.length = 0;
+  dripState.stroke = 0; dripState.wipe = 0;
+  dripState.strokeNext = rand(CFG.dripEveryMin, CFG.dripEveryMax);
+  dripState.wipeNext = rand(CFG.dripWipeEveryMin, CFG.dripWipeEveryMax);
+  startScreen.classList.add('hidden');
+  hint.classList.remove('faded');
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => hint.classList.add('faded'), 9000);
+  running = true;
+  rafId = requestAnimationFrame(frame);
+}
+
+function resetStartButton() {
+  startBtn.disabled = false;
+  startBtn.textContent = 'step up to the mirror';
+}
+
+function stop() {
+  running = false;
+  cancelAnimationFrame(rafId);
+  if (stream) for (const t of stream.getTracks()) t.stop();
+  stream = null;
+  video.srcObject = null;
+  analyser = null;
+  if (audioCtx) { audioCtx.close(); audioCtx = null; }
+  endStroke();
+  hand.present = false; hand.target = null;
+  spaceHeld = false;
+  star.classList.remove('on', 'down');
+  startScreen.classList.remove('hidden');
+  resetStartButton();
+}
+
+// ---------------------------------------------------------------- save
+function save() {
+  if (!running) return;
+  flash.classList.add('on');
+  requestAnimationFrame(() => requestAnimationFrame(() => flash.classList.remove('on')));
+  view.toBlob((blob) => {
+    const a = document.createElement('a');
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    a.download = `fog-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.png`;
+    a.href = URL.createObjectURL(blob);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }, 'image/png');
+}
+
+// ---------------------------------------------------------------- input
+startBtn.addEventListener('click', () => { start(); });
+for (const b of modePill.querySelectorAll('button')) {
+  b.addEventListener('click', () => { setMode(b.dataset.mode); b.blur(); });
+}
+// click / tap to knock, for trying the ice without a camera gesture
+view.addEventListener('pointerdown', (e) => {
+  if (!running || mode !== 'ice') return;
+  knock.lastStrength = 0.7;
+  hitIce(e.clientX * dpr, e.clientY * dpr, 0.7);
+});
+shutter.addEventListener('click', save);
+
+window.addEventListener('keydown', (e) => {
+  lastKeyAt = performance.now();
+  if (!running) return;
+  if (e.code === 'Space') { e.preventDefault(); spaceHeld = true; return; }
+  if (e.repeat) return;
+  const k = e.key.toLowerCase();
+  if (k === 'c') {
+    if (mode === 'ice') resetIce();
+    else { resetFog(); drips.length = 0; }
+  }
+  else if (k === 'm') setMode(mode === 'fog' ? 'ice' : 'fog');
+  else if (k === 's') save();
+  else if (k === 'd') { debugOn = !debugOn; debugPanel.classList.toggle('show', debugOn); }
+  else if (e.key === 'Escape') stop();
+});
+window.addEventListener('keyup', (e) => {
+  lastKeyAt = performance.now();
+  if (e.code === 'Space') spaceHeld = false;
+});
+window.addEventListener('blur', () => { spaceHeld = false; });
+</script>
+</body>
+</html>
