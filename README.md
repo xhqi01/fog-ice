@@ -78,7 +78,7 @@ Frames are fed by one `requestAnimationFrame` loop that calls `hands.send()` onl
 Each of these produces something that looks finished but does nothing:
 
 1. **Browser noise suppression deletes the sound of breathing.** The mic is opened with `echoCancellation`, `noiseSuppression` and `autoGainControl` all set to `false`. On a MacBook's built-in mic this raised the breath peak from 0.017 to 0.075.
-2. **The breath threshold floats on the room's noise floor.** The floor drops quickly (5% per frame) and rises very slowly (0.08% per frame); breath triggers at floor + 0.0025. Keystrokes are ignored for 300 ms.
+2. **The breath threshold floats on the room's noise floor.** The floor drops quickly (5% per frame) and rises very slowly (0.08% per frame). Breath triggers at floor + 0.0025, or at 4× the mic's own idle wobble if that is larger — some laptop mics (especially on Windows) wobble more than 0.0025 with nobody breathing. A breath must last 60 ms, the first 1.5 s only calibrates, and keystrokes are ignored for 300 ms.
 3. **Pinch is measured relative to hand size**, with hysteresis (pen down < 0.22, pen up > 0.38), so it works near and far from the camera.
 4. **Every pixel size is multiplied by `devicePixelRatio`** (capped at 2), or brushes come out half-size on retina screens.
 5. **Errors aren't swallowed.** `'use strict'` is on, and any exception is shown in a red bar on screen.

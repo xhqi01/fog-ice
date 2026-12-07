@@ -143,6 +143,10 @@ const CFG = {
 
   breathOn: 0.0025,         // level above floor that triggers
   breathFull: 0.003,        // level above floor for full strength
+  breathDevMult: 4,         // trigger at least this many times the mic's own idle wobble
+  breathDevRate: 0.02,      // how fast that wobble is learned (per frame at 60 fps)
+  breathHoldMs: 60,         // a breath has to last this long; clicks and pops don't
+  breathWarmupMs: 1500,     // listen only, never fog, right after start
   floorDown: 0.05,
   floorUp: 0.0008,
   keyQuietMs: 300,
@@ -253,6 +257,9 @@ const L = { ox: 0, oy: 0, dw: 0, dh: 0 };                 // video cover layout 
 let stream = null;
 let audioCtx = null, analyser = null, audioBuf = null;
 let noiseFloor = null;
+let noiseDev = 0;
+let aboveSince = 0;
+let listenFrom = 0;
 let lastKeyAt = -1e9;
 let spaceHeld = false;
 
@@ -295,8 +302,8 @@ function maskCtx() { return mode === 'ice' ? iceMaskCtx : fogCtx; }
 // debug
 let debugOn = false;
 const HIST = 260;
-const hist = { peak: new Float32Array(HIST), floor: new Float32Array(HIST), strength: new Float32Array(HIST), i: 0 };
-const dbg = { peak: null, floor: null, strength: 0, keyQuiet: false, pinch: null, fist: false, indexExt: false,
+const hist = { peak: new Float32Array(HIST), floor: new Float32Array(HIST), trig: new Float32Array(HIST), strength: new Float32Array(HIST), i: 0 };
+const dbg = { peak: null, floor: null, margin: 0, warmup: false, strength: 0, keyQuiet: false, pinch: null, fist: false, indexExt: false,
   frames: 0, results: 0, fps: 0, tps: 0, dt: 0, lastCount: 0, lastText: 0 };
 
 // ---------------------------------------------------------------- errors: shown, never swallowed
@@ -390,14 +397,21 @@ function breathStrength(now, dt) {
   // asymmetric chase: drop fast, rise very slowly
   if (peak < noiseFloor) noiseFloor += (peak - noiseFloor) * ease(CFG.floorDown, dt);
   else noiseFloor += (peak - noiseFloor) * ease(CFG.floorUp, dt);
+  // learn how much this mic wobbles when nobody is breathing, and keep the trigger above it
+  const over = peak - noiseFloor;
+  const margin = Math.max(CFG.breathOn, CFG.breathDevMult * noiseDev);
+  if (over < margin) noiseDev += (Math.abs(over) - noiseDev) * ease(CFG.breathDevRate, dt);
   dbg.peak = peak;
   dbg.floor = noiseFloor;
+  dbg.margin = margin;
+  dbg.warmup = now < listenFrom;
 
   if (spaceHeld) return 1;
-  if (dbg.keyQuiet) return 0;
-  const over = peak - noiseFloor;
-  if (over <= CFG.breathOn) return 0;
-  const ramp = Math.min(1, (over - CFG.breathOn) / (CFG.breathFull - CFG.breathOn));
+  if (dbg.keyQuiet || dbg.warmup || over <= margin) { aboveSince = 0; return 0; }
+  if (!aboveSince) aboveSince = now;
+  if (now - aboveSince < CFG.breathHoldMs) return 0;
+  const span = Math.max(CFG.breathFull - CFG.breathOn, margin * 0.25);
+  const ramp = Math.min(1, (over - margin) / span);
   return 0.35 + 0.65 * ramp;
 }
 
@@ -1275,12 +1289,13 @@ function updateDebug(now) {
 
   hist.peak[hist.i] = dbg.peak === null ? 0 : dbg.peak;
   hist.floor[hist.i] = dbg.floor === null ? 0 : dbg.floor;
+  hist.trig[hist.i] = dbg.floor === null ? 0 : dbg.floor + dbg.margin;
   hist.strength[hist.i] = dbg.strength;
   hist.i = (hist.i + 1) % HIST;
 
   const mw = meter.width, mh = meter.height;
   let top = 0.02;
-  for (let i = 0; i < HIST; i++) top = Math.max(top, hist.peak[i] * 1.15, hist.floor[i] + CFG.breathFull * 1.5);
+  for (let i = 0; i < HIST; i++) top = Math.max(top, hist.peak[i] * 1.15, hist.trig[i] * 1.3);
   const yOf = (v) => mh - (v / top) * (mh - 6) - 3;
   const xOf = (k) => (k / (HIST - 1)) * mw;
 
@@ -1302,7 +1317,7 @@ function updateDebug(now) {
     }
     meterCtx.stroke();
   };
-  line((j) => hist.floor[j] + CFG.breathOn, '#ffb35c', [6, 5]);
+  line((j) => hist.trig[j], '#ffb35c', [6, 5]);
   line((j) => hist.floor[j], '#7fb8ff');
   line((j) => hist.peak[j], '#ffffff');
   meterCtx.setLineDash([]);
@@ -1319,9 +1334,10 @@ function updateDebug(now) {
   let breath = 'quiet';
   if (spaceHeld) breath = 'SPACE (forced)';
   else if (pen.down) breath = 'paused while drawing';
-  else if (dbg.keyQuiet) breath = 'ignored (key pressed)';
+  else if (dbg.warmup) breath = 'calibrating to the room…';
+  else if (dbg.keyQuiet) breath = 'ignored (key pressed / own sound)';
   else if (dbg.strength > 0) breath = `BREATH ${dbg.strength.toFixed(2)}`;
-  else if (dbg.peak !== null) breath = `needs +${CFG.breathOn.toFixed(4)} over floor`;
+  else if (dbg.peak !== null) breath = `needs +${dbg.margin.toFixed(4)} over floor`;
 
   const pinchS = dbg.pinch === null ? '—' : dbg.pinch.toFixed(2);
   let gesture = 'no hand';
@@ -1410,6 +1426,9 @@ async function start() {
     src.connect(analyser);                    // not connected to speakers
     audioBuf = new Float32Array(analyser.fftSize);
     noiseFloor = null;
+    noiseDev = 0;
+    aboveSince = 0;
+    listenFrom = performance.now() + CFG.breathWarmupMs;
   } else {
     analyser = null;
   }
