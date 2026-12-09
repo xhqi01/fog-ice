@@ -2,7 +2,7 @@
 
 A bathroom mirror that has steamed up — or frozen over — in your browser.
 
-Your webcam is the mirror. Breathe at your laptop and fog blooms where your breath lands. Pinch your thumb and index finger and draw on the glass with your fingertip; wherever you draw, the fog wipes away and your face shows through. Make a fist and swipe to clear a wide patch, like using your sleeve.
+Your webcam is the mirror. Breathe at your laptop and the fog clears where your warm breath lands, just like on a real mirror. Pinch your thumb and index finger and draw on the glass with your fingertip; wherever you draw, the fog wipes away and your face shows through. Make a fist and swipe to clear a wide patch, like using your sleeve.
 
 **Live demo:** https://xhqi01.github.io/fog-ice/
 
@@ -14,10 +14,10 @@ Your webcam is the mirror. Breathe at your laptop and fog blooms where your brea
 
 | Gesture / key | What it does |
 |---|---|
-| Breathe at the mic | Fog builds up around your mouth |
+| Breathe at the mic | Warm breath clears the fog around your mouth |
 | Pinch (thumb + index) | Draw / wipe a line in the fog |
 | Fist + swipe | Wipe a wide area clear |
-| `Space` (hold) | Fog up without breathing — for silent demos |
+| `Space` (hold) | Clear fog as if breathing — for silent demos |
 | `C` | Re-fog the whole mirror |
 | `S` or the shutter button | Save the current frame as a PNG |
 | `M` or the fog / ice switch (top right) | Switch between a fogged mirror and a frozen one |
@@ -31,7 +31,7 @@ Switch to **ice** and the mirror freezes over, with frost feathers growing in fr
 
 - **Knock with a fist** to crack it: a spider-web crack spreads from where you hit, bigger the harder you knock.
 - **Knock the same spot again** and the middle breaks out. The pieces fall off the glass, carrying the ice texture with them. A third knock clears the rest of that crack.
-- **Breathe** to slowly melt a patch; **pinch** to melt a line with your fingertip.
+- **Breathe** to slowly melt a patch. Ice is too hard to write on, so pinch-drawing is off in this mode.
 - **Click or tap** anywhere to knock without a gesture.
 - `C` refreezes the mirror.
 
